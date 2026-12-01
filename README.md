@@ -54,27 +54,6 @@ docker compose up --build -d
 bash tests/smoke-test.sh http://localhost:8088
 ```
 
-## Passo a passo na AWS e no GitHub
-
-1. **Repositório** – crie o repositório `aguaviva-onepage` no GitHub e envie este projeto:
-   ```bash
-   git remote add origin https://github.com/felippevz/aguaviva-onepage.git
-   git push -u origin main
-   ```
-2. **EC2** – no console da AWS, *EC2 › Launch instance*:
-   - Nome: `aguaviva-web-01` · AMI: **Amazon Linux 2023** · Tipo: `t2.micro` ou `t3.micro` (free tier)
-   - Key pair: criar `aguaviva-key` (baixar o `.pem`)
-   - Security group `aguaviva-sg`: entrada **HTTP 80** de `0.0.0.0/0` e **SSH 22** (necessário para o deploy do GitHub Actions)
-   - *Advanced details › User data*: colar `infra/ec2-user-data.sh` (ajuste `REPO_URL`)
-   - Após ~3 min, acesse `http://<IP-público>` → página no ar com o ID da instância no rodapé (**Fase 1**).
-3. **Segredos do pipeline** – no GitHub, *Settings › Secrets and variables › Actions*:
-   - Variables: `EC2_HOST` = IP público · `EC2_USER` = `ec2-user`
-   - Secret: `EC2_SSH_KEY` = conteúdo completo do `aguaviva-key.pem`
-4. **Pipeline** – faça um commit na `main` (ou *Actions › CI/CD › Run workflow*). Os 4 jobs rodam e, ao final, o rodapé da página mostra `Build: <sha do commit>` (**Fases 3 e 4**).
-5. **Monitoramento** – o workflow `Monitoramento - AguaViva` roda a cada 15 minutos; se a página cair, a execução falha e o GitHub envia e-mail.
-
-> Se o pacote no GHCR ficar privado e o deploy não conseguir baixar a imagem, em *Packages › aguaviva-onepage › Package settings* conceda acesso ao repositório (ou torne o pacote público).
-
 ## Segurança (foco do case)
 
 - Container executa como usuário `nginx` (UID 101), sem root, com `no-new-privileges` e limites de CPU/memória.
