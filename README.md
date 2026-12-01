@@ -56,7 +56,7 @@ bash tests/smoke-test.sh http://localhost:8088
 
 1. **Repositório** – crie o repositório `aguaviva-onepage` no GitHub e envie este projeto:
    ```bash
-   git remote add origin https://github.com/<usuario>/aguaviva-onepage.git
+   git remote add origin https://github.com/felippevz/aguaviva-onepage.git
    git push -u origin main
    ```
 2. **EC2** – no console da AWS, *EC2 › Launch instance*:

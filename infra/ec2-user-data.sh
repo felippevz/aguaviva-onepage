@@ -14,7 +14,7 @@ usermod -aG docker ec2-user
 
 # Primeira publicação: clona o repositório e constrói a imagem localmente.
 # >>> Ajuste a URL abaixo para o repositório do grupo <<<
-REPO_URL="https://github.com/SEU-USUARIO/aguaviva-onepage.git"
+REPO_URL="https://github.com/felippevz/aguaviva-onepage.git"
 
 if git clone --depth 1 "$REPO_URL" /opt/aguaviva; then
   cd /opt/aguaviva
