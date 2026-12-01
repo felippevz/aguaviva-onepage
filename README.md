@@ -26,7 +26,7 @@ Case 5 — **Companhia ÁguaViva** (Saneamento / Água) · foco: cibersegurança
    │ ShellCheck    │ smoke test + health  │ (:sha e :latest) │ /health e rollback   │
    └───────────────┴──────────────────────┴──────────────────┴──────────┬───────────┘
                                                                         ▼
-                    Amazon EC2 (Amazon Linux 2023, t3.micro)      ─ Docker
+                    Amazon EC2 (Amazon Linux 2023, t3.micro) ─ Docker
                     container "aguaviva" (Nginx sem root) ─ porta 80 → 8080
                                                                         ▲
                          monitor.yml (a cada 15 min) ── GET /health ────┘
