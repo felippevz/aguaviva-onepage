@@ -1,6 +1,8 @@
 # ÁguaViva · One-Page na AWS com CI/CD
 
 Projeto do **LAB11 – Projeto Cloud (DevOps LAB · Turma A)**.
+🌐 **Página no ar:** http://44.209.108.37 · Repositório: https://github.com/felippevz/aguaviva-onepage
+
 Case 5 — **Companhia ÁguaViva** (Saneamento / Água) · foco: cibersegurança, sistemas legados, conformidade setorial e gestão de riscos críticos.
 
 | Integrante | RA |
