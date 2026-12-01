@@ -19,7 +19,7 @@ ENV INSTANCE_LABEL=""
 COPY --chown=nginx:nginx nginx/default.conf /etc/nginx/conf.d/default.conf
 
 # Script executado automaticamente pelo entrypoint oficial do Nginx na subida do container
-COPY --chown=nginx:nginx --chmod=755 docker/40-instance-label.sh /docker-entrypoint.d/40-instance-label.sh
+COPY --chown=nginx:nginx docker/40-instance-label.sh /docker-entrypoint.d/40-instance-label.sh
 
 # Conteúdo estático da one-page
 COPY --chown=nginx:nginx app/ /usr/share/nginx/html/
@@ -28,7 +28,7 @@ COPY --chown=nginx:nginx app/ /usr/share/nginx/html/
 # (o diretório pertence ao root; por isso reescrevemos o arquivo em vez de usar "sed -i")
 RUN sed "s/__APP_VERSION__/${APP_VERSION}/" /usr/share/nginx/html/index.html > /tmp/index.html \
  && cat /tmp/index.html > /usr/share/nginx/html/index.html \
- && rm /tmp/index.html
+ && rm /tmp/index.html \n && chmod 755 /docker-entrypoint.d/40-instance-label.sh
 
 EXPOSE 8080
 
