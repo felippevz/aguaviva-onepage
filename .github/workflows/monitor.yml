@@ -1,0 +1,42 @@
+# ---------------------------------------------------------------------------
+# Monitoramento contínuo da one-page em produção.
+# A cada 15 minutos verifica /health e a página principal no EC2.
+# Se a página estiver fora do ar, a execução falha e o GitHub notifica o grupo por e-mail.
+# ---------------------------------------------------------------------------
+name: Monitoramento - AguaViva
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uptime:
+    name: "Verificar disponibilidade"
+    if: vars.EC2_HOST != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checar /health e tempo de resposta
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+        run: |
+          RESULT=$(curl -s -o /dev/null -w "%{http_code} %{time_total}" --max-time 10 "http://${HOST}/health" || echo "000 0")
+          CODE=${RESULT% *}; TIME=${RESULT#* }
+          echo "HTTP ${CODE} em ${TIME}s"
+          {
+            echo "## Monitoramento ÁguaViva"
+            echo "| Verificação | Resultado |"
+            echo "|---|---|"
+            echo "| URL | http://${HOST}/health |"
+            echo "| HTTP | ${CODE} |"
+            echo "| Tempo de resposta | ${TIME}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$CODE" = "200" ] || { echo "::error::One-page fora do ar (HTTP ${CODE})"; exit 1; }
+
+      - name: Checar conteúdo da página
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+        run: curl -fsS --max-time 10 "http://${HOST}/" | grep -q "ÁguaViva"

@@ -1,0 +1,16 @@
+# Execução local: docker compose up --build  ->  http://localhost:8088
+services:
+  web:
+    build:
+      context: .
+      args:
+        APP_VERSION: local
+    image: aguaviva-onepage:local
+    container_name: aguaviva-local
+    ports:
+      - "8088:8080"
+    environment:
+      INSTANCE_LABEL: maquina-local
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true

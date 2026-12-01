@@ -1,0 +1,213 @@
+# ---------------------------------------------------------------------------
+# Pipeline CI/CD — One-Page Companhia ÁguaViva
+#
+#   CI  1/2  Qualidade ........ HTMLHint + Hadolint + ShellCheck
+#   CI  2/2  Build e testes ... docker build + container + smoke test + healthcheck
+#   CD  1/2  Publicação ....... push da imagem para o GitHub Container Registry (GHCR)
+#   CD  2/2  Deploy ........... SSH no Amazon EC2, troca do container com rollback automático
+#
+# Pull requests executam apenas o CI. Push na main executa CI + CD.
+# Configuração necessária (Settings > Secrets and variables > Actions):
+#   Variables:  EC2_HOST (IP/DNS público da instância)  ·  EC2_USER (ex.: ec2-user)
+#   Secrets:    EC2_SSH_KEY (conteúdo do arquivo .pem do par de chaves)
+# ---------------------------------------------------------------------------
+name: CI/CD - AguaViva One-Page
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: aguaviva-onepage
+
+jobs:
+  # ------------------------------------------------------------------ CI 1/2
+  quality:
+    name: "CI 1/2 · Qualidade do código"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Validar HTML (HTMLHint)
+        run: npx --yes htmlhint@1.1.4 app/
+
+      - name: Lint do Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Analisar scripts shell (ShellCheck)
+        run: shellcheck docker/*.sh infra/*.sh tests/*.sh
+
+  # ------------------------------------------------------------------ CI 2/2
+  build-test:
+    name: "CI 2/2 · Build e testes da imagem Docker"
+    needs: quality
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Definir versão (SHA curto do commit)
+        id: version
+        run: echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build da imagem Docker
+        run: |
+          docker build \
+            --build-arg APP_VERSION=${{ steps.version.outputs.version }} \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }} .
+          docker image ls ${{ env.IMAGE_NAME }}
+
+      - name: Subir container de teste
+        run: |
+          docker run -d --name app-test -p 8080:8080 \
+            -e INSTANCE_LABEL=github-runner \
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}
+
+      - name: Smoke test (HTTP, conteúdo e cabeçalhos de segurança)
+        run: bash tests/smoke-test.sh http://localhost:8080
+
+      - name: Verificar HEALTHCHECK do Docker
+        run: |
+          for i in $(seq 1 20); do
+            STATUS=$(docker inspect --format '{{.State.Health.Status}}' app-test)
+            echo "Tentativa $i: $STATUS"
+            [ "$STATUS" = "healthy" ] && exit 0
+            sleep 3
+          done
+          exit 1
+
+      - name: Logs do container (em caso de falha)
+        if: failure()
+        run: docker logs app-test
+
+      - name: Exportar imagem testada
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker save ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }} | gzip > image.tar.gz
+
+      - name: Guardar imagem como artefato
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar.gz
+          retention-days: 3
+
+  # ------------------------------------------------------------------ CD 1/2
+  publish:
+    name: "CD 1/2 · Publicar imagem no GHCR"
+    needs: build-test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+    steps:
+      - name: Baixar imagem testada no CI
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: Carregar imagem
+        run: gunzip -c image.tar.gz | docker load
+
+      - name: Login no GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag e push (versão + latest)
+        id: tag
+        env:
+          VERSION: ${{ needs.build-test.outputs.version }}
+        run: |
+          REPO="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}"
+          docker tag "${IMAGE_NAME}:${VERSION}" "${REPO}:${VERSION}"
+          docker tag "${IMAGE_NAME}:${VERSION}" "${REPO}:latest"
+          docker push "${REPO}:${VERSION}"
+          docker push "${REPO}:latest"
+          echo "image=${REPO}:${VERSION}" >> "$GITHUB_OUTPUT"
+
+  # ------------------------------------------------------------------ CD 2/2
+  deploy:
+    name: "CD 2/2 · Deploy no Amazon EC2"
+    needs: [build-test, publish]
+    if: vars.EC2_HOST != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: http://${{ vars.EC2_HOST }}
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Copiar script de deploy para o EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ vars.EC2_HOST }}
+          username: ${{ vars.EC2_USER || 'ec2-user' }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: infra/deploy.sh
+          target: /tmp/aguaviva
+          strip_components: 1
+
+      - name: Executar deploy no EC2 (com rollback automático)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ vars.EC2_HOST }}
+          username: ${{ vars.EC2_USER || 'ec2-user' }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: IMAGE,GHCR_USER,GHCR_TOKEN
+          script: bash /tmp/aguaviva/deploy.sh
+
+      - name: Verificação pós-deploy (acesso público)
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+          VERSION: ${{ needs.build-test.outputs.version }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 "http://${HOST}/health"
+          curl -fsS "http://${HOST}/" | grep -q "id=\"ver\">${VERSION}<" \
+            && echo "Versão ${VERSION} publicada em http://${HOST}"
+
+      - name: Resumo do deploy
+        if: always()
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          {
+            echo "## Deploy ÁguaViva"
+            echo "| Item | Valor |"
+            echo "|---|---|"
+            echo "| Imagem | \`${IMAGE}\` |"
+            echo "| Commit | \`${GITHUB_SHA}\` |"
+            echo "| URL | http://${HOST} |"
+            echo "| Status | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

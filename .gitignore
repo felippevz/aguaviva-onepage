@@ -1,0 +1,4 @@
+*.pem
+*.key
+.env
+image.tar.gz
