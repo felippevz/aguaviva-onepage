@@ -2,6 +2,7 @@
 
 Projeto do **LAB11 – Projeto Cloud (DevOps LAB · Turma A)**.
 🌐 **Página no ar:** http://44.209.108.37 · Repositório: https://github.com/felippevz/aguaviva-onepage
+🎬 **Vídeo de apresentação:** https://youtu.be/031ZLDyZRKE
 
 Case 5 — **Companhia ÁguaViva** (Saneamento / Água) · foco: cibersegurança, sistemas legados, conformidade setorial e gestão de riscos críticos.
 
@@ -25,7 +26,7 @@ Case 5 — **Companhia ÁguaViva** (Saneamento / Água) · foco: cibersegurança
    │ ShellCheck    │ smoke test + health  │ (:sha e :latest) │ /health e rollback   │
    └───────────────┴──────────────────────┴──────────────────┴──────────┬───────────┘
                                                                         ▼
-                    Amazon EC2 (Amazon Linux 2023, t2.micro/t3.micro) ─ Docker
+                    Amazon EC2 (Amazon Linux 2023, t3.micro)      ─ Docker
                     container "aguaviva" (Nginx sem root) ─ porta 80 → 8080
                                                                         ▲
                          monitor.yml (a cada 15 min) ── GET /health ────┘
