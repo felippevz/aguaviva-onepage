@@ -28,7 +28,8 @@ COPY --chown=nginx:nginx app/ /usr/share/nginx/html/
 # (o diretório pertence ao root; por isso reescrevemos o arquivo em vez de usar "sed -i")
 RUN sed "s/__APP_VERSION__/${APP_VERSION}/" /usr/share/nginx/html/index.html > /tmp/index.html \
  && cat /tmp/index.html > /usr/share/nginx/html/index.html \
- && rm /tmp/index.html \n && chmod 755 /docker-entrypoint.d/40-instance-label.sh
+ && rm /tmp/index.html \
+ && chmod 755 /docker-entrypoint.d/40-instance-label.sh
 
 EXPOSE 8080
 
